@@ -52,7 +52,7 @@ test('Mini Royale arena consumes package contracts through host adapters', async
   }
   assert.match(adapter, /extends MiniRoyaleArenaSocialPort/);
   assert.match(adapter, /showFriendSearchDialog/);
-  assert.match(localizationAdapter, /extends MiniRoyaleLocalizationPort/);
+  assert.match(localizationAdapter, /extends (?:mini_royale\.)?MiniRoyaleLocalizationPort/);
   assert.match(localizationAdapter, /_localeProvider\.addListener/);
   assert.match(hostScope, /ChangeNotifierProvider<MiniRoyaleArenaSocialPort>/);
   assert.match(hostScope, /ChangeNotifierProvider<MiniRoyaleLocalizationPort>/);
@@ -61,7 +61,10 @@ test('Mini Royale arena consumes package contracts through host adapters', async
   assert.match(hostScope, /Provider<MiniRoyaleGameplayRulesSource>\.value/);
   assert.match(route, /miniRoyaleArenaHostScope/);
   assert.match(lobby, /miniRoyaleArenaHostScope/);
-  assert.match(route, /mini_royale_arena_page\.dart'[\s\S]*deferred/);
-  assert.match(lobby, /mini_royale_arena_page\.dart'[\s\S]*deferred/);
+  const deferredPages = await readFile(join(frontendRoot, 'lib/game_modules/mini_royale_game_pages.dart'), 'utf8');
+  assert.match(route, /mini_royale_game_pages\.dart'[\s\S]*deferred/);
+  assert.match(deferredPages, /mini_royale_arena_page\.dart/);
+  assert.match(deferredPages, /royale_lobby_page\.dart/);
+  assert.match(lobby, /mini_royale_arena_page\.dart/);
   assert.match(remoteSource, /MiniRoyaleServiceException/);
 });

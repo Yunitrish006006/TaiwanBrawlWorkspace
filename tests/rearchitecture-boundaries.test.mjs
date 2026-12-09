@@ -339,8 +339,9 @@ test('ChatService application boundary requires adapters and has no API-client f
   assert.match(service, /retryInterval: outboxRetryInterval/);
   assert.doesNotMatch(
     service,
-    /ApiClient|ApiException|LegacyChatStore|LegacyChatRemoteSource|LocalChatRepository|ServerLegacyChatRemoteSource|ServerMessageTransport/,
+    /ApiClient|ApiException|LegacyChatStore|LegacyChatRemoteSource|LocalChatRepository|ServerLegacyChatRemoteSource|ServerMessageTransport\s*\(/,
   );
+  assert.match(service, /if \(transport\.fallback case final ServerMessageTransport server\)[\s\S]*?await server\.ensureRelayEncryptionReady\(\);[\s\S]*?transport\.selectRelayFallback\(\)/, 'relay encryption must be ready before selecting fallback');
   assert.match(
     snapshotAdapter,
     /final data = LegacyChatEventMapper\.validateSnapshot\(downloaded\.data\);[\s\S]*?final events = LegacyChatEventMapper\.fromValidatedSnapshot\([\s\S]*?if \(!await _messagingCore\.acceptRemoteBatch\(events\)\)\s*\{\s*throw StateError\(/,
@@ -1125,7 +1126,7 @@ test('Mini Royale package owns its manifest and frontend traffic uses its versio
     'utf8',
   );
   const inviteModel = await readFile(
-    join(frontendRoot, 'lib', 'models', 'friends_models.dart'),
+    join(workspaceRoot, '..', 'user_social_system', 'lib', 'src', 'models', 'friends_models.dart'),
     'utf8',
   );
   const inviteRegistry = await readFile(
@@ -1996,16 +1997,18 @@ test('friends profile parsing can use the injected API origin', async () => {
     join(
       workspaceRoot,
       '..',
-      'taiwan_brawl_front',
+      'user_social_system',
       'lib',
+      'src',
       'models',
       'friends_models.dart',
     ),
     'utf8',
   );
   assert.match(friendsService, /AppConfiguration\? configuration/);
-  assert.match(friendsService, /apiBaseUrl/);
-  assert.match(friendsModels, /apiBaseUrl/);
+  assert.match(friendsService, /resolveRemoteImageUrl\(value, apiBaseUrl: _apiBaseUrl\)/);
+  assert.match(friendsService, /FriendsOverview\.fromJson\(res, resolveAvatar: _resolveAvatar\)/);
+  assert.match(friendsModels, /SocialAvatarResolver\? resolveAvatar/);
 });
 
 test('Royale image-bearing models propagate the injected API origin', async () => {

@@ -901,8 +901,8 @@ test('game packages remain peer modules with no cross-game source or runtime dep
       }
       assert.doesNotMatch(
         pubspec,
-        /resources\/data/,
-        'downloadable Street Scrap content stays out of bundled Flutter assets',
+        /resources\/(?:data|art)\//,
+        'downloadable Street Scrap content and presentation packs stay out of bundled Flutter assets',
       );
       for (const previousCoordinationPath of [
         'data/street-scrap-design.json',

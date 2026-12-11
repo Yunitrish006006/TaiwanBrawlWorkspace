@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Yunitrish006006/taiwan_brawl_front
-          ref: f588be3e273b9eebf4e0679dc14150aa8a8c0128
+          ref: aff1584d657c55b67b641477e2196b6137b5a5a3
           path: _validation/taiwan_brawl_front
       - name: Checkout architecture backend source
         uses: actions/checkout@v4

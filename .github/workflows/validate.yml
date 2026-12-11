@@ -17,6 +17,38 @@ jobs:
         node-version: ["20", "22"]
     steps:
       - uses: actions/checkout@v4
+      - name: Checkout architecture frontend source
+        uses: actions/checkout@v4
+        with:
+          repository: Yunitrish006006/taiwan_brawl_front
+          ref: 9f6058821d7c38b3e940888f0b9f0731b6185345
+          path: _validation/taiwan_brawl_front
+      - name: Checkout architecture backend source
+        uses: actions/checkout@v4
+        with:
+          repository: Yunitrish006006/taiwan_brawl_back
+          ref: b062473c670a1192a7159c6fe9a35c8ecd19bed3
+          path: _validation/taiwan_brawl_back
+      - name: Checkout social contract owner
+        uses: actions/checkout@v4
+        with:
+          repository: Yunitrish006006/user_social_system
+          ref: d3d8e60857d5f92fdb55ae8236ea0533fa54033b
+          path: _validation/user_social_system
+      - name: Expose sibling repository paths to boundary tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/taiwan-brawl-validation"
+          mv "$GITHUB_WORKSPACE/_validation/taiwan_brawl_front" "$RUNNER_TEMP/taiwan-brawl-validation/taiwan_brawl_front"
+          mv "$GITHUB_WORKSPACE/_validation/taiwan_brawl_back" "$RUNNER_TEMP/taiwan-brawl-validation/taiwan_brawl_back"
+          mv "$GITHUB_WORKSPACE/_validation/user_social_system" "$RUNNER_TEMP/taiwan-brawl-validation/user_social_system"
+          ln -s "$RUNNER_TEMP/taiwan-brawl-validation/taiwan_brawl_front" "$GITHUB_WORKSPACE/_validation/taiwan_brawl_front"
+          ln -s "$RUNNER_TEMP/taiwan-brawl-validation/taiwan_brawl_back" "$GITHUB_WORKSPACE/_validation/taiwan_brawl_back"
+          ln -s "$RUNNER_TEMP/taiwan-brawl-validation/user_social_system" "$GITHUB_WORKSPACE/_validation/user_social_system"
+          ln -s "$RUNNER_TEMP/taiwan-brawl-validation/user_social_system" "$GITHUB_WORKSPACE/../user_social_system"
+          ln -s "$RUNNER_TEMP/taiwan-brawl-validation/taiwan_brawl_front" "$GITHUB_WORKSPACE/../taiwan_brawl_front"
+          ln -s "$RUNNER_TEMP/taiwan-brawl-validation/taiwan_brawl_back" "$GITHUB_WORKSPACE/../taiwan_brawl_back"
+          ln -s "$RUNNER_TEMP/taiwan-brawl-validation/taiwan_brawl_front/packages/shared/taiwan_brawl_core" "$GITHUB_WORKSPACE/../taiwan_brawl_core"
+          ln -s "$RUNNER_TEMP/taiwan-brawl-validation/taiwan_brawl_front/packages/shared/taiwan_brawl_messaging" "$GITHUB_WORKSPACE/../taiwan_brawl_messaging"
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}

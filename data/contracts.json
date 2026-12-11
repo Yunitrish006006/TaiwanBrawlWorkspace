@@ -2,6 +2,99 @@
   "schemaVersion": 1,
   "contracts": [
     {
+      "id": "optional-game-modules",
+      "owners": [
+        "taiwan-brawl-front"
+      ],
+      "consumers": [
+        "taiwan-brawl-back"
+      ],
+      "surface": [
+        "GameModuleManifest schema version, kind, publisher, package/shell versions, host API range, dependencies, and data schema version",
+        "optional multiplayer protocol/rules/content manifest",
+        "Street Scrap standalone game package, versioned content packs, and profile-scoped player-save schema",
+        "Mini Royale gameplay-rules JSON schema v1 (bounded simulation tuning data; no executable code)",
+        "required positive payloadSchemaVersion for every downloadable resource, separate from resource semver and module player-data schema",
+        "non-empty explicit platform declarations for every catalog module and resource; resource platforms are a subset of module platforms and are never inferred as all platforms",
+        "optional resource activationGroup and module-scoped atomic active-set lifecycle",
+        "game-owned optional resource manifest and install lifecycle",
+        "GET /api/games/catalog",
+        "GET /game-resources/:moduleId/:resourceId/:version"
+      ],
+      "invariants": [
+        "each bundled game package owns its stable module identity, package version, and data schema version",
+        "each game package owns its module and resource metadata including resource IDs, versions, hashes, decoder schemas, platform scopes, and dependencies; host registrations only adapt package manifests and inject runtime routes/migrations",
+        "game-specific design inputs, compiled downloadable payloads, and game design documents live under that game's package; the coordination repository may orchestrate validation but is not the canonical owner of a game's data",
+        "Street Scrap profile saves, content resources, and migration versions remain owned by the Street Scrap package and isolated from peer games",
+        "each game's local player data uses its own package-owned schema/migrations, profile-scoped keys, and isolated persistence box; one game's repository cannot read or overwrite another game's records",
+        "same-record player-data reads, writes, deletes, and schema migrations are serialized so a delayed migration cannot overwrite a newer player save",
+        "game-owned D1 tables and indexes use a stable game namespace; migrations preserve existing rows/identity and shared users/sessions remain infrastructure rather than game data",
+        "each package-owned module manifest packageVersion must match that Flutter package's pubspec version",
+        "frontend manifests and backend catalog/resource routes apply strict SemVer 2.0 validation; precedence ignores build metadata and follows prerelease ordering",
+        "each game manifest declares a supported manifest version, publisher, host API version range, and unique typed module/resource dependencies",
+        "required module dependencies must be enabled and version-compatible before activation, and cannot be disabled while an enabled dependent requires them",
+        "required resource dependencies must be installed, digest-verified, and version-compatible before pack activation; required dependencies cannot be removed while an enabled module or installed pack depends on them",
+        "resource dependency version ranges are evaluated against the installed version, not forced to the newest catalog version; installer activation also verifies the active pointer and bytes against the installed digest",
+        "resources sharing activationGroup install and remove as a unit; all members are staged, verified, and migrated before a single module active-set pointer changes, and a failed member preserves the prior active set",
+        "single-player modules may omit the multiplayer contract; multiplayer modules declare protocol range, ruleset identity/version, and gameplay content digest",
+        "Mini Royale gameplay rule packs use the package-owned schema and finite server-validated bounds; executable code is never accepted as a resource",
+        "Mini Royale package resolves the room-pinned gameplay-resource contract, active version, digest, JSON schema, and ruleset identity through a package-owned source port; the App adapter exposes local bytes and version only",
+        "resource payloadSchemaVersion is a positive integer persisted with the installed resource record and is not interchangeable with packageVersion, resource version, dataSchemaVersion, or multiplayer protocol/ruleset versions",
+        "a declared resource payloadSchemaVersion must match the exact schema supported by its bundled game package before the resource enters the usable catalog",
+        "the app catalog composes package-owned manifests and must not become the source of game identity/version values",
+        "remote resource metadata cannot overwrite the bundled multiplayer compatibility baseline",
+        "the backend validates published module and resource manifest structure before serving the catalog; the App independently validates and cryptographically verifies downloaded payloads",
+        "non-empty catalogs are publisher-bound Ed25519 envelopes with expiry; unknown keys, expired envelopes, mismatched publishers, and unsigned catalogs fail closed",
+        "the Worker's unsigned empty unpublished-catalog placeholder preserves the last verified offline catalog; a publisher-verified snapshot is authoritative even when empty, revokes omitted download metadata, and retains installed bytes only for offline inspection/removal",
+        "the verified catalog expiry is persisted atomically with its cached manifests; expired offline metadata cannot authorize downloads or updates, while local inspection and removal remain available",
+        "the signed catalog issue time is persisted with the cache, and a snapshot older than the last verified issue time is rejected so a still-valid stale envelope cannot roll back a revocation",
+        "cached catalog manifests are not trusted by themselves on restart; the original publisher-signed envelope must be reverified with configured trust keys, while expired signed metadata is inspection-only and installed local tombstones survive invalid or unknown signatures",
+        "player-selected content is verified before activation and does not install executable game code"
+      ],
+      "validation": [
+        "game package manifest tests",
+        "flutter test test/game_library_controller_test.dart test/game_module_routes_test.dart test/game_player_data_isolation_test.dart test/game_resource_catalog_source_test.dart test/game_library_store_test.dart",
+        "Mini Royale package and backend gameplay-rules schema tests",
+        "backend catalog and immutable resource endpoint tests"
+      ]
+    },
+    {
+      "id": "shared-messaging-primitives",
+      "owners": [
+        "taiwan-brawl-messaging"
+      ],
+      "consumers": [
+        "taiwan-brawl-front"
+      ],
+      "surface": [
+        "MessageEvent and MessageProjection",
+        "MessageRepository and durable outbox/inbox ports",
+        "MessageTransport and MessageSyncEngine",
+        "CredentialStore, DeviceIdentity, and DeviceIdentityDirectory",
+        "PeerSignalingChannel and provider-neutral PushProvider"
+      ],
+      "invariants": [
+        "shared package has no Flutter, Hive, HTTP, WebRTC, Firebase, or Cloudflare dependency",
+        "local commands project immediately and retain unsent events in the outbox",
+        "an outbox event is removed from memory only after durable acknowledgement succeeds; a failed local ack keeps the same event ID available for at-least-once retry",
+        "when an event ID exists in both durable event storage and the outbox, the durable event row is authoritative; a payload mismatch is recorded and the outbox copy is repaired before delivery",
+        "restoring repeated outbox rows with the same event ID queues and delivers that event only once",
+        "MessageEventStore.append upserts the main event row by event ID and, when pendingOutbox is true, upserts the matching outbox row without clearing pending rows when false",
+        "remote events are validated before projection and can be durably replayed through inbox storage",
+        "a remote event batch is fully validated and persisted before any new in-memory projection is applied or emitted; a storage failure leaves the current projection unchanged and the durable inbox can replay the batch",
+        "MessageSyncEngine applies its event scope to inbound and outbound events; out-of-scope inputs become conflicts instead of projections",
+        "receipt transports acknowledge only after the corresponding event or rejection conflict is durably stored",
+        "malformed persisted event, outbox, or inbox records are isolated as durable conflicts without aborting the remaining local restore",
+        "a durable outbox record can recover a missing main event row after an interrupted local write",
+        "platform credentials, encryption keys, and peer trust material are supplied through ports",
+        "transport implementations can be replaced without changing event commands or projections"
+      ],
+      "validation": [
+        "shared messaging package tests",
+        "frontend messaging consumer tests"
+      ]
+    },
+    {
       "id": "auth-session",
       "owners": [
         "taiwan-brawl-back"
@@ -18,11 +111,42 @@
       "invariants": [
         "Web session may use cookie",
         "non-Web clients may use Authorization: Bearer <session_id>",
-        "session TTL documented as 30 days"
+        "session TTL documented as 30 days",
+        "non-Web session credentials are persisted through the shared CredentialStore port",
+        "credential storage failures do not change the Web cookie contract",
+        "frontend authentication and profile application logic consume a replaceable remote source rather than encoding HTTP paths directly"
       ],
       "validation": [
         "backend auth tests",
         "frontend login smoke test"
+      ]
+    },
+    {
+      "id": "runtime-configuration",
+      "owners": [
+        "taiwan-brawl-core"
+      ],
+      "consumers": [
+        "taiwan-brawl-front"
+      ],
+      "surface": [
+        "AppConfiguration.apiBaseUrl",
+        "AppConfiguration.googleWebClientId",
+        "AppConfiguration.googleServerClientId",
+        "AppConfiguration.p2pChatEnabled",
+        "AppConfiguration.peerVerificationEnabled"
+      ],
+      "invariants": [
+        "configuration is injected by the composition root and has no Flutter, HTTP, Hive, Firebase, or WebRTC dependency",
+        "OAuth client identifiers and feature flags come from deployment configuration or explicit test values",
+        "P2P_CHAT_ENABLED defaults to true so hosted direct-message transport attempts WebRTC first; deployments can explicitly set false to use server polling only",
+        "backend Google OAuth audience allow-list is supplied by GOOGLE_CLIENT_ID(S) and has no repository fallback",
+        "session tokens, provider API keys, and device secrets are not stored in this package",
+        "frontend keeps a compatibility import while consumers migrate to the shared package"
+      ],
+      "validation": [
+        "shared core package compiles through frontend dependency resolution",
+        "frontend configuration injection test"
       ]
     },
     {
@@ -36,18 +160,178 @@
       ],
       "surface": [
         "POST /api/chat/dm/:friendId/send",
+        "POST /api/chat/dm/:friendId/event",
         "GET /api/chat/dm/pending",
+        "GET /api/chat/dm/pending?friendId=:friendId&afterId=:cursor",
+        "GET /api/chat/dm/pending?deviceId=:deviceId&friendId=:friendId&afterId=:cursor",
+        "GET /api/chat/dm/devices",
+        "POST /api/chat/dm/device-register",
+        "POST /api/chat/dm/device-revoke",
         "POST /api/chat/dm/ack",
-        "GET /api/chat/dm/:friendId/history"
+        "GET /api/chat/dm/:friendId/history?before=:createdAt&beforeId=:rowId",
+        "GET /api/chat/dm/:friendId/sync-download-v2",
+        "POST /api/chat/dm/:friendId/sync-ack"
       ],
       "invariants": [
-        "pending_messages polling is current primary receive path",
+        "hosted P2P sessions use WebRTC DataChannel for message events when enabled; the server pending-message relay is the durable fallback transport",
+        "when P2P_CHAT_ENABLED is explicitly false, direct-message events use the server pending-message polling transport",
         "push is notification, not source of truth",
-        "CHAT_ROOM exists but client is not socket-first"
+        "background pending polling and acknowledgement are owned by a replaceable frontend source adapter",
+        "relay polling and acknowledgement require a session-owned active deviceId; the local relay cursor is isolated by account, device, and friend",
+        "a pending event is deleted only after every currently active receiver device has a durable acknowledgement; revocation removes that device from the required set",
+        "pending events remain retained while no receiver devices are active; registration of a new device makes unacknowledged rows available to it",
+        "the DM device panel lists the signed-in account's active relay devices and can revoke other devices; revocation does not remotely erase local history",
+        "the open DM refreshes the current device's last_seen_at every five minutes; this timestamp does not deactivate devices when stale",
+        "CHAT_ROOM exists but client is not socket-first",
+        "the additive event route preserves eventId, messageId, revision, event type, and signature metadata",
+        "event envelopes may carry optional deviceId metadata without changing actorId account authorization",
+        "new frontend device signatures are tagged Ed25519 signatures; untagged legacy HMAC signatures remain recognizable during migration, while the Worker stores signature metadata as opaque event data",
+        "serverless trust invitation v2 carries only a device public key and fingerprint; v1 shared-secret invitations are legacy compatibility data and require a private exchange channel",
+        "peer trust UI requires the exact fingerprint obtained through a separate channel; the fingerprint embedded in the invitation cannot self-confirm trust",
+        "created, edited, recalled, and read event types share the same envelope",
+        "repeated eventId is idempotent only when the stored event payload matches; collisions return conflict",
+        "connected event writes are attempted before legacy fallback; only route-not-found responses permit fallback",
+        "an event created while the sync engine is disconnected remains local and does not trigger a legacy HTTP request",
+        "legacy send/recall routes remain available during migration",
+        "the retry-safe snapshot route retains each upload until a client acknowledges the exact snapshot after local validation and import; acknowledgements for superseded uploads do not consume newer data",
+        "the legacy sync-download endpoint retains its original one-shot behavior for older clients",
+        "legacy history, snapshot sync, send, and recall HTTP calls are isolated behind a replaceable frontend remote source",
+        "legacy history pages return at most 50 chronological messages, hasMore, and a stable createdAt plus rowId cursor",
+        "history pagination orders and filters by createdAt then rowId so equal timestamps cannot skip rows",
+        "the DM page requests older pages at the top of the conversation and preserves the visible scroll position",
+        "legacy local history is promoted into shared event projections before new edit and recall commands",
+        "legacy history promotion merges compatibility rows even when the shared projection is already partially populated",
+        "cursor-enabled polling is friend-scoped and advances only after the returned rows are acknowledged",
+        "the relay database has a receiver/sender/id index matching the friend-scoped cursor query",
+        "the local cursor is transport state and is persisted independently from message projections",
+        "relay acknowledgement occurs after local durable ingestion or durable conflict recording; scope rejection or local persistence failure leaves the remote row retryable",
+        "local events use the shared device signer; live, downloaded, and background-notification remote events use an optional trusted verifier before projection"
       ],
       "validation": [
         "backend chat tests",
-        "frontend polling/ack behavior"
+        "frontend offline-first consumer tests",
+        "frontend polling/ack behavior",
+        "frontend encrypted restore and cursor tests",
+        "shared messaging package tests",
+        "frontend composition boundary tests"
+      ]
+    },
+    {
+      "id": "friends-social",
+      "owners": [
+        "taiwan-brawl-back"
+      ],
+      "consumers": [
+        "taiwan-brawl-front"
+      ],
+      "surface": [
+        "GET /api/friends/overview",
+        "GET /api/friends/search",
+        "POST /api/friends/requests",
+        "POST /api/friends/requests/:id/(accept|reject|cancel)",
+        "DELETE /api/friends/:userId",
+        "POST /api/friends/block",
+        "DELETE /api/friends/block/:userId",
+        "POST /api/games/:gameSlug/v1/rooms/:code/invite",
+        "POST /api/rooms/:code/invite",
+        "POST /api/room-invites/:id/(accept|reject)"
+      ],
+      "invariants": [
+        "frontend friendship application logic consumes a replaceable remote source",
+        "overview polling remains lifecycle-aware and deduplicates unchanged snapshots",
+        "friendship authorization remains server-owned",
+        "DATABASE_MODE=split selects SOCIAL_DB and joins only allowed public account profiles from DB in the service layer; legacy mode remains the pre-cutover default",
+        "split-mode block/remove friend routes end couples and invalidate invitations in the same D1 batch; account tombstones prevent late writes",
+        "room invitations persist and return a gameId; legacy rows default to game.mini-royale",
+        "new room invitations use the owning game's versioned API namespace, whose backend owner determines gameId",
+        "Home dispatches invites through the owning game module and never assumes every invite belongs to Mini Royale"
+      ],
+      "validation": [
+        "backend friend route tests",
+        "backend game API path and room invite game contract tests",
+        "frontend friends remote-source tests",
+        "frontend room invite game contract tests",
+        "frontend home and arena consumer tests"
+      ]
+    },
+    {
+      "id": "couples-social",
+      "owners": ["taiwan-brawl-back"],
+      "consumers": ["taiwan-brawl-front"],
+      "surface": [
+        "GET /api/couples/overview",
+        "POST /api/couples/requests",
+        "POST /api/couples/requests/:id/(accept|reject|cancel)",
+        "POST /api/couples/:id/date-proposals",
+        "POST /api/couples/date-proposals/:id/(accept|reject|cancel)",
+        "POST /api/couples/:id/end"
+      ],
+      "invariants": [
+        "backend routes and workerd D1 tests exist; ENABLE_COUPLES_API=true also requires DATABASE_MODE=split and DB/SOCIAL_DB; production cutover remains pending",
+        "SOCIAL_DB owns couples; account/session authority stays in DB; CD-03 implements split binding selection, atomic friend/couple removal and durable account lifecycle delivery locally",
+        "every user has at most one active relationship, guarded by atomic D1 batches and unique membership",
+        "both users consent to binding and date changes; either member may end the relationship without requiring the latest date version",
+        "startedOn is a Gregorian date; clients calculate dayCount using their own current timezone and continue offline counting",
+        "requests and date proposals expire after seven days; declined requests impose no 24-hour cooldown",
+        "cookie mutations require same-origin Origin and JSON; bearer native requests may omit Origin",
+        "each request supplies X-Expected-Account-ID; the server compares it with the authenticated session before reading or mutating couples data",
+        "successful writes and replay envelopes commit together; operationId reuse with different content is rejected",
+        "new endpoint envelopes are typed and private/no-store; existing friend responses are unchanged",
+        "frontend UI, account-scoped cache and Android widget snapshot/reader exist locally; unresolved cold start displays only a read-only native day-count projection, without selecting an account cache or restoring authentication; sign-in intent/logout/401 close this read window",
+        "Android widget click revalidates identity and current relationship; real launcher/device acceptance remains pending; iOS bridge and WidgetKit source/project wiring exist but remain opt-in pending Xcode build, App Group provisioning and device acceptance"
+      ],
+      "validation": [
+        "backend npm test includes workerd D1 schema and couples API tests",
+        "backend db:split:rehearse and db:migration:rehearse",
+        "shared design fixtures in docs/contracts/couple-days-v1.fixtures.json",
+        "frontend analyze/test regression and couples consumer contract validation",
+        "coordination scripts/verify-couple-days-local.mjs runs fresh local Worker/D1 migrations and synthetic-session HTTP integration against Flutter service/Hive; widget bridge is a Dart test double",
+        "overview optionally includes the current partnerName from main-account authority; widget v1 accepts this optional field only for active records and clears it with the relationship, while readCounter remains identity-free",
+        "six widget palettes are device-local preferences independent of relationship state; native writers refresh all instances without changing relationship version"
+      ]
+    },
+    {
+      "id": "account-lifecycle",
+      "owners": ["taiwan-brawl-back"],
+      "consumers": ["taiwan-brawl-front"],
+      "surface": ["POST /api/admin/users/:id/lifecycle", "Worker scheduled lifecycle outbox delivery"],
+      "invariants": [
+        "lifecycle transitions are gated by DATABASE_MODE=split and require admin, origin validation and JSON; self administrator termination is rejected",
+        "main account status/epoch, session revocation, outbox event and per-target deliveries commit atomically; no reactivation is supported",
+        "SOCIAL_DB and GAME_DB consume events with monotonic tombstones and receipts; successful target commit precedes producer acknowledgement",
+        "delivery failures retry per target without discarding events; scheduled handler is implemented but production cron is not configured by this slice",
+        "physical account PII erasure and frontend lifecycle management UI are not implemented",
+        "Mini Royale uses GAME_DB in split mode; game and social late writes are denied by target tombstone triggers"
+      ],
+      "validation": ["backend npm test includes actual D1 lifecycle and hibernated SignalRoom tests", "backend database split rehearsal", "frontend VM and Chrome WebRTC consumer regressions"]
+    },
+    {
+      "id": "admin-management",
+      "owners": [
+        "taiwan-brawl-back"
+      ],
+      "consumers": [
+        "taiwan-brawl-front"
+      ],
+      "surface": [
+        "GET /api/admin/users",
+        "PUT /api/admin/users/:id/role",
+        "GET /api/cards",
+        "POST /api/admin/cards",
+        "POST /api/admin/cards/:cardId/(image|bg-image|character-images/:direction|character-assets/:assetId)",
+        "DELETE /api/admin/cards/:cardId/(image|bg-image|character-images/:direction|character-assets/:assetId)",
+        "DELETE /api/admin/cards/:cardId"
+      ],
+      "invariants": [
+        "frontend admin application logic consumes a replaceable AdminRemoteSource",
+        "server adapter owns HTTP endpoint paths while AdminService owns model parsing",
+        "admin authorization and mutation validation remain server-owned",
+        "constructor compatibility is preserved while local or offline management sources can be introduced"
+      ],
+      "validation": [
+        "backend admin route tests",
+        "frontend admin remote-source tests",
+        "frontend admin page tests"
       ]
     },
     {
@@ -67,12 +351,65 @@
       ],
       "invariants": [
         "Android/iOS/macOS/Web provider is FCM",
-        "invalid FCM tokens can be invalidated server-side"
+        "invalid FCM tokens can be invalidated server-side",
+        "frontend application services depend on the shared PushProvider contract rather than Firebase Messaging globals",
+        "the shared PushProvider contract exposes opaque provider configuration and generic token operations without FCM fields, Firebase identifiers, or VAPID parameters",
+        "notification configuration and device registration HTTP calls are isolated behind a replaceable frontend remote source",
+        "push messages are notification hints and never the durable direct-message source of truth"
       ],
       "validation": [
         "backend push tests",
         "frontend PushConfiguration tests",
+        "shared messaging package tests",
         "web service worker smoke check"
+      ]
+    },
+    {
+      "id": "direct-message-signaling",
+      "owners": [
+        "taiwan-brawl-back"
+      ],
+      "consumers": [
+        "taiwan-brawl-front"
+      ],
+      "surface": [
+        "WebSocket /api/chat/signal/:friendId",
+        "bounded offer / answer SDP and allowlisted ice_candidate payloads"
+      ],
+      "invariants": [
+        "SIGNAL_ROOM relays negotiation data only",
+        "SignalRoom accepts only bounded SDP/ICE negotiation fields, rejects application-message payloads and self-targets, and reconstructs socket ownership from hibernatable socket attachments",
+        "backend owner validation evicts a local workerd SignalRoom while WebSockets hibernate and proves post-eviction relay; this is not hosted Cloudflare or physical-device NAT acceptance",
+        "signaling is transient and never the durable message source of truth",
+        "message events continue through the shared MessageTransport contract",
+        "frontend signaling is replaceable by a manual or local out-of-band channel",
+        "manual signaling exchanges offer, answer, and ICE negotiation payloads only",
+        "manual signaling channels and queued negotiation bundles are scoped to one DM session so concurrent peers cannot receive another conversation's SDP or ICE",
+        "connect, manual prepare, complete, disconnect, and disposal operations are serialized per session; disposal is idempotent and terminal",
+        "manual prepare is idempotent until disconnect; repeated route actions reuse the existing prepared transport and do not duplicate signaling offers or ICE",
+        "manual signaling coalesces identical queued negotiation records so retries do not inflate an exported bundle",
+        "the migrated DM page exposes manual bundle preparation, import/export, refresh, and completion without changing the hosted transport default",
+        "product-level manual bundle export requires the local device signer and emits signed envelope v2 around the validated negotiation bundle",
+        "product-level manual bundle import requires the trusted-device verifier and verifies the signature over session, sender device, SDP, and ICE payload before accepting any signal",
+        "product-level manual bundle import may additionally require the expected session and sender device identity",
+        "failed bundle signing preserves queued negotiation signals for retry",
+        "manual P2P always requires a local device signer and verifies inbound events through the fingerprint-confirmed trusted-device directory; absence of a verifier rejects startup or events",
+        "PEER_VERIFICATION_ENABLED remains an opt-in compatibility setting only for legacy server-relay and pending-notification ingestion",
+        "trusted peer material supports revocation and is never inferred from a deviceId alone",
+        "trust invitation v2 carries an Ed25519 public key and fingerprint; v1 HMAC invitations remain migration-only shared secrets that require a private exchange channel",
+        "the DM pairing UI exposes invitation copy/paste, fingerprint review, and explicit trust confirmation",
+        "hosted composition keeps the default STUN configuration while local or LAN composition may inject iceServers: []",
+        "injectable ICE configuration is an offline/LAN capability boundary, not evidence of NAT traversal success",
+        "Chrome loopback runtime coverage exercises signed create/read/edit/recall through both MessageSyncEngine instances, rejects forged signatures, and establishes a real DataChannel by exchanging fingerprint-trusted signed manual offer/answer/ICE bundles; it does not prove physical-device connectivity, Internet NAT traversal, or hosted signaling",
+        "the server relay remains available as a migration fallback"
+      ],
+      "validation": [
+        "backend SignalRoom route tests",
+    "backend local workerd Durable Object eviction and WebSocket relay test",
+        "frontend P2P transport and fallback tests",
+        "frontend conversation-scoped ChatServiceFactory signaling-isolation and session-lifecycle tests",
+        "Chrome two-peer WebRTC loopback runtime test",
+        "physical-device and Internet-NAT runtime test required before production P2P claim"
       ]
     },
     {
@@ -84,6 +421,14 @@
         "taiwan-brawl-front"
       ],
       "surface": [
+        "GET /api/games/mini-royale/v1/cards",
+        "GET /api/games/mini-royale/v1/heroes",
+        "GET /api/games/mini-royale/v1/progression",
+        "GET|POST /api/games/mini-royale/v1/decks",
+        "POST /api/games/mini-royale/v1/decks/hero",
+        "POST /api/games/mini-royale/v1/rooms",
+        "POST /api/games/mini-royale/v1/rooms/:code/join",
+        "GET /api/games/mini-royale/v1/rooms/:code/ws",
         "POST /api/rooms",
         "POST /api/rooms/:code/join",
         "POST /api/rooms/:code/ready",
@@ -92,7 +437,33 @@
       ],
       "invariants": [
         "ROYALE_ROOM Durable Object owns realtime match state",
-        "match history is persisted to D1 after completion"
+        "versioned Mini Royale API namespace owns new game-client traffic; legacy paths are temporary compatibility aliases",
+        "cards, heroes, progression, and deck HTTP handlers are owned by the Mini Royale API module rather than the shared room API module",
+        "Mini Royale create/join/ready/rematch/state/WebSocket handlers are owned by the game room API module; the shared room facade keeps compatibility dispatch and social invites",
+        "Mini Royale arena social UI consumes a package-owned capability port; the App injects an adapter for authentication, friend storage, and search UI, and those App models/services do not cross into the game package",
+        "the Mini Royale arena consumes package-owned presentation and gameplay-rules source ports; the App composition route adapts its verified active-resource content store and the arena does not depend on the host resource-library service",
+        "Mini Royale UI consumes a package-owned localization port; the App adapts its shared locale provider and forwards locale-change notifications without exposing that provider type to the game screens",
+        "all arena entry routes share one App-owned dependency scope for Mini Royale contracts; lobby and invite navigation supply identical API, social, resource, and localization adapters",
+        "Mini Royale API failures cross the host HTTP adapter as package-owned service exceptions with structured status/body metadata; game UI does not catch App ApiException",
+        "the Mini Royale arena receives its host-shell exit action as a callback and contains no App route name or application-brand constant",
+        "the Mini Royale package owns the complete interactive arena screen, room-driven UI state, selection, and gesture orchestration; the App injects service, room connection, social, localization, resource, and exit-navigation capabilities through game-owned contracts",
+        "Mini Royale owns tower-position normalization and selected-card tower threat reach; the App scales these package results into rendered board coordinates",
+        "Mini Royale owns responsive immersive battle layout policy and field sizing; the App injects live room widgets and command callbacks without duplicating layout breakpoints",
+        "Mini Royale owns hand-card and discard-zone presentation; host localization, affordability, drag payload semantics, and room commands cross as typed inputs/callbacks",
+        "Mini Royale owns hand-card type, energy-category, and effect-summary derivation; the host supplies only localization and player-specific affordability values",
+        "Mini Royale owns mutable selected-card state, authoritative-hand reconciliation, selection ordering, and selection-derived drag payloads; the App owns widget lifecycle, board geometry, room commands, and transport effects",
+        "Mini Royale package owns the real-time play/discard command codec and host-command decoding; the App transports typed game commands and does not define game wire payloads",
+        "the bundled game package manifest is authoritative for game code, shell and data-schema identity; remote catalogs may update only that known game's resource metadata",
+        "resource removal persists a non-installed removing state before deleting cached bytes, so failed cleanup cannot remain multiplayer-compatible and can be retried",
+        "every published module and resource explicitly declares non-empty supported platforms; resource platforms must be a subset of the owning module's declared platforms, and the App hides unavailable packs and blocks unsupported activation",
+        "room creation rejects missing or malformed client contracts before deck/room lookup, validates protocol support against the server-owned range, resolves exact gameplay resources, then pins the server's protocol policy with the verified gameplay identity",
+        "join and reconnect require mutual protocol-range compatibility plus exact ruleset ID/version and gameplay content identity before membership or socket upgrade; package version alone does not reject a compatible client",
+        "non-built-in gameplay contracts resolve only the exact signed-catalog resource tuple; Worker verifies publisher trust, expiry, immutable metadata, byte length, signature, and SHA-256 before persisting or simulating bounded rules",
+        "the Flutter host simulator delegates room-pinned resource/version/digest/ruleset validation to Mini Royale package logic via a replaceable source port; missing contracts, versions, or byte matches fail closed",
+        "each bundled multiplayer game declares protocol range, ruleset ID/version, and built-in gameplay digest in its package manifest; remote resource-catalog refresh cannot replace that bundled compatibility baseline",
+        "match history is persisted to D1 after completion",
+        "frontend Royale application logic consumes a replaceable remote source rather than encoding server HTTP and WebSocket transport directly",
+        "LLM bot decision and provider connectivity calls are replaceable at the application boundary"
       ],
       "validation": [
         "backend room/combat tests",
